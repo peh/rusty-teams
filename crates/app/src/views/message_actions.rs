@@ -34,7 +34,8 @@ const ADD_REACTION_ICON: f32 = 15.;
 const ADD_REACTION_EXTRA_WIDTH: f32 = 8.;
 
 pub type Action = Rc<dyn Fn(&mut Window, &mut App)>;
-pub type RemindAction = Rc<dyn Fn(ReminderChoice, &mut Window, &mut App)>;
+/// Sets a reminder at the time the menu showed for the picked choice.
+pub type RemindAction = Rc<dyn Fn(chrono::DateTime<chrono::Utc>, &mut Window, &mut App)>;
 pub type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 #[derive(Clone)]
@@ -454,7 +455,11 @@ fn remind_entries(popup: PopupMenu, remind: &RemindAction, remove: Option<Action
     let now = chrono::Local::now();
     let mut popup = popup;
     for choice in ReminderChoice::ALL {
-        let (label, time) = (choice.label(), choice.hint(now).unwrap_or_default());
+        let (label, time, at) = (
+            choice.label(),
+            choice.hint(now).unwrap_or_default(),
+            choice.at(now),
+        );
         let remind = remind.clone();
         popup = popup.item(
             PopupMenuItem::element(move |_, _| {
@@ -472,7 +477,7 @@ fn remind_entries(popup: PopupMenu, remind: &RemindAction, remove: Option<Action
                             .child(time.clone()),
                     )
             })
-            .on_click(move |_, window, cx| remind(choice, window, cx)),
+            .on_click(move |_, window, cx| remind(at, window, cx)),
         );
     }
     if let Some(remove) = remove {

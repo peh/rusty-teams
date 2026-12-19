@@ -1695,10 +1695,10 @@ impl ConversationView {
         });
         let remind: RemindAction = {
             let (view, key) = (view.clone(), key.to_owned());
-            Rc::new(move |choice, _, cx| {
+            Rc::new(move |remind_at, _, cx| {
                 view.update(cx, |this, cx| {
                     this.set_pinned(&key, false, cx);
-                    this.set_reminder(&key, choice, cx)
+                    this.set_reminder(&key, remind_at, cx)
                 })
                 .ok();
             })
@@ -1741,7 +1741,8 @@ impl ConversationView {
             share_to_outlook: Some(action(|this, key, _, cx| this.share_to_outlook(key, cx))),
             save: Some(action(|this, key, _, cx| this.toggle_saved(key, cx))),
             saved,
-            remind: Some(remind),
+            // A message still sending has no server id yet, so Teams cannot keep a reminder.
+            remind: key.parse::<u64>().is_ok().then_some(remind),
             remove_reminder: has_reminder
                 .then(|| action(|this, key, _, cx| this.remove_reminder(key, cx))),
             toggle_pinned: pinnable

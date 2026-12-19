@@ -23,6 +23,9 @@ const MORNING_HOUR: u32 = 9;
 const WAKE_SLACK: Duration = Duration::from_millis(500);
 /// Sleeps are capped so a changed clock (suspend, time zone) is noticed within this time.
 const MAX_SLEEP: Duration = Duration::from_secs(60);
+/// How long after a local change Teams' list may still miss it: the `48:reminders` feed
+/// follows the reply chain write with a delay.
+const FEED_SETTLE: Duration = Duration::from_secs(30);
 
 /// The choices of Teams' Remind me menu, in its order. Teams' Custom (a date and time picker)
 /// is not offered yet.
@@ -69,7 +72,7 @@ impl ReminderChoice {
         let today = now.date_naive();
         let local = match self {
             ReminderChoice::Now => Some(now),
-            ReminderChoice::LaterToday => later_today(now),
+            ReminderChoice::LaterToday => later_today(now).or(Some(now + LATER_TODAY)),
             ReminderChoice::Tomorrow => morning(today.succ_opt().unwrap_or(today)),
             ReminderChoice::NextWeek => morning(monday_next_week(today)),
         };
@@ -256,10 +259,17 @@ impl AppState {
         let Some(engine) = self.engine.clone() else {
             return;
         };
+        let asked = std::time::Instant::now();
         let receiver = runtime::spawn(async move { engine.list_message_reminders().await });
         cx.spawn(async move |this, cx| match receiver.await {
             Ok(Ok(listed)) => {
                 this.update(cx, |state, cx| {
+                    let stale = state
+                        .reminder_written_at
+                        .is_some_and(|at| at >= asked || at.elapsed() < FEED_SETTLE);
+                    if stale {
+                        return;
+                    }
                     let items = state.reminders.synced(listed, Utc::now());
                     if let Err(error) = state.store.replace_reminders(&items) {
                         log::warn!("reminders not cached: {error}");
@@ -279,7 +289,7 @@ impl AppState {
         &mut self,
         conversation_id: &str,
         message_id: &str,
-        choice: ReminderChoice,
+        remind_at: DateTime<Utc>,
         cx: &mut Context<Self>,
     ) {
         let Some(engine_or_demo) = self.chat_action_engine(cx) else {
@@ -292,7 +302,7 @@ impl AppState {
             selection_for(&self.sidebar, conversation_id),
             Some(Selection::Channel(_))
         );
-        let entry = reminder_entry(&record, is_channel, choice.at(Local::now()), Utc::now());
+        let entry = reminder_entry(&record, is_channel, remind_at, Utc::now());
         let previous = self.reminders.get(conversation_id, message_id).cloned();
         self.keep_reminder(entry.clone(), cx);
         let Some(engine) = engine_or_demo else {
@@ -303,10 +313,20 @@ impl AppState {
         self.write_reminder(
             &entry,
             change,
-            move |state, cx| match previous {
-                Some(previous) => state.keep_reminder(previous, cx),
-                None => {
-                    state.drop_reminder(&key.0, &key.1, cx);
+            move |state, cx| {
+                // A later edit owns the reminder now; leave it alone.
+                let current = state
+                    .reminders
+                    .get(&key.0, &key.1)
+                    .map(|item| item.remind_at);
+                if current != Some(remind_at) {
+                    return;
+                }
+                match previous {
+                    Some(previous) => state.keep_reminder(previous, cx),
+                    None => {
+                        state.drop_reminder(&key.0, &key.1, cx);
+                    }
                 }
             },
             engine,
@@ -354,7 +374,16 @@ impl AppState {
         self.write_reminder(
             &entry,
             change,
-            move |state, cx| state.keep_reminder(restore, cx),
+            move |state, cx| {
+                // A reminder set again meanwhile wins over the one that failed to end.
+                if state
+                    .reminders
+                    .get(&restore.conversation_id, &restore.message_id)
+                    .is_none()
+                {
+                    state.keep_reminder(restore, cx);
+                }
+            },
             engine,
             cx,
         );
@@ -397,6 +426,7 @@ impl AppState {
     }
 
     fn keep_reminder(&mut self, entry: ReminderRecord, cx: &mut Context<Self>) {
+        self.reminder_written_at = Some(std::time::Instant::now());
         if let Err(error) = self.store.save_reminder(&entry) {
             log::warn!("reminder not cached: {error}");
         }
@@ -410,6 +440,7 @@ impl AppState {
         message_id: &str,
         cx: &mut Context<Self>,
     ) -> Option<ReminderRecord> {
+        self.reminder_written_at = Some(std::time::Instant::now());
         if let Err(error) = self.store.delete_reminder(conversation_id, message_id) {
             log::warn!("reminder not removed from the cache: {error}");
         }

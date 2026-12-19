@@ -279,12 +279,12 @@ impl ConversationView {
     pub(super) fn set_reminder(
         &mut self,
         message_id: &str,
-        choice: crate::reminders::ReminderChoice,
+        remind_at: chrono::DateTime<chrono::Utc>,
         cx: &mut Context<Self>,
     ) {
         if let Some(conversation_id) = self.conversation_id() {
             self.app.update(cx, |state, cx| {
-                state.set_reminder(&conversation_id, message_id, choice, cx)
+                state.set_reminder(&conversation_id, message_id, remind_at, cx)
             });
         }
     }

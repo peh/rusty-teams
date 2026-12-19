@@ -67,6 +67,15 @@ fn epoch_ms(message: &Value, key: &str) -> Option<DateTime<Utc>> {
         .flatten()
 }
 
+/// The source message an entry is about, read even when the entry is no reminder any more.
+fn source_key(message: &Value) -> Option<(String, String)> {
+    let activity = activity_of(message)?;
+    Some((
+        text_or_number(&activity, "sourceThreadId")?,
+        text_or_number(&activity, "sourceMessageId")?,
+    ))
+}
+
 fn message_reminder(message: &Value) -> Option<MessageReminder> {
     let due_at = epoch_ms(message, "duedate")?;
     let activity = activity_of(message)?;
@@ -84,23 +93,20 @@ fn message_reminder(message: &Value) -> Option<MessageReminder> {
     })
 }
 
-/// Soonest first, one entry per message: the feed can hold an older version of a reminder.
+/// Soonest first, one entry per message. The feed is newest first and can hold older versions
+/// of a reminder, so only the newest entry of a message counts: when it has no due date any
+/// more (removed), the message has no reminder.
 pub fn parse_message_reminders(body: &Value) -> Result<Vec<MessageReminder>> {
     let messages = body
         .get("messages")
         .and_then(Value::as_array)
         .ok_or_else(|| Error::UnexpectedAnswer("no messages list".into()))?;
-    let mut reminders: Vec<MessageReminder> = Vec::new();
-    // The feed is newest first, so the first entry for a message wins.
-    for reminder in messages.iter().filter_map(message_reminder) {
-        let known = reminders.iter().any(|known| {
-            known.conversation_id == reminder.conversation_id
-                && known.message_id == reminder.message_id
-        });
-        if !known {
-            reminders.push(reminder);
-        }
-    }
+    let mut seen = std::collections::HashSet::new();
+    let mut reminders: Vec<MessageReminder> = messages
+        .iter()
+        .filter(|message| source_key(message).is_some_and(|key| seen.insert(key)))
+        .filter_map(message_reminder)
+        .collect();
     reminders.sort_by_key(|reminder| (reminder.completed_at.map(Reverse), reminder.due_at));
     Ok(reminders)
 }
@@ -279,6 +285,7 @@ mod tests {
             entry(1, json!(1_797_000_000_000u64), None, false),
             entry(2, json!(1_797_500_000_000u64), Some(json!(1_797_550_000_000u64)), false),
             entry(4, json!(0), None, false),
+            entry(4, json!(1_797_400_000_000u64), None, false),
             json!({"messagetype": "Text", "properties": {"duedate": 1}}),
         ]});
         let messages = canned(200, body);

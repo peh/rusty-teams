@@ -589,6 +589,8 @@ impl NotificationCenter {
             AppEvent::MeetingReminder if *source == self.home => self.on_meeting_reminder(cx),
             AppEvent::MeetingChime if *source == self.home => self.on_meeting_chime(cx),
             AppEvent::CallTone(tone) if *source == self.calls => self.on_call_tone(*tone, cx),
+            // Every loaded org keeps its own reminders; a due one is shown once, from any org.
+            AppEvent::ReminderDue(reminder) => self.present_reminder(source, reminder, cx),
             AppEvent::Call if *source == self.calls => self.sync_call_sounds(cx),
             _ if *source != self.app => {}
             AppEvent::Selection => self.on_selection(cx),
@@ -599,7 +601,6 @@ impl NotificationCenter {
             AppEvent::FollowedStatus { user_id, text } => {
                 self.present_status_change(user_id, &text, cx)
             }
-            AppEvent::ReminderDue(reminder) => self.present_reminder(reminder, cx),
             _ => {}
         }
         // Rings, reminders, calls and calendar edits need the tick; presence, typing,
@@ -833,15 +834,20 @@ impl NotificationCenter {
         self.sync_windows(cx);
     }
 
-    /// A local message reminder came due: a toast like the message's own, with Teams' sound
+    /// A message reminder came due: a toast like the message's own, with Teams' sound
     /// and quiet rules for own features. Clicking it opens the message.
-    fn present_reminder(&mut self, reminder: &store::ReminderRecord, cx: &mut Context<Self>) {
+    fn present_reminder(
+        &mut self,
+        source: &Entity<AppState>,
+        reminder: &store::ReminderRecord,
+        cx: &mut Context<Self>,
+    ) {
         let decision = self.own_feature_decision(cx);
         if !decision.toast {
             return;
         }
         let incoming = {
-            let state = self.app.read(cx);
+            let state = source.read(cx);
             let me = state.directory.me.as_ref().map(|me| me.user_id.as_str());
             state
                 .message_record(&reminder.conversation_id, &reminder.message_id)
@@ -850,10 +856,14 @@ impl NotificationCenter {
                 })
                 .unwrap_or_else(|| reminder_incoming(reminder))
         };
-        let now = Instant::now();
-        let id = self.stack.push_reminder(&incoming, now);
+        let org = (*source != self.app)
+            .then(|| source.read(cx).orgs.current().cloned())
+            .flatten();
+        let id = self.stack.push_reminder(&incoming, Instant::now());
         if let Some(model) = self.stack.get_mut(id) {
             model.time = crate::format::clock_label(&chrono::Local::now());
+            model.org = org;
+            model.source = Some(source.clone());
         }
         if decision.sound {
             self.play_notification_sound(cx);

@@ -256,6 +256,8 @@ pub struct AppState {
     pub saved: SavedSet,
     pub reminders: crate::reminders::ReminderSet,
     pub(crate) reminder_timer: Option<Task<()>>,
+    /// When this client last changed a reminder; a list read around then may be stale.
+    pub(crate) reminder_written_at: Option<std::time::Instant>,
     pub downloads: app_base::downloads::Downloads,
     /// Whether the saved history snapshot was read successfully and may be overwritten.
     pub(crate) downloads_history_loaded: bool,
@@ -546,6 +548,7 @@ impl AppState {
             saved: SavedSet::default(),
             reminders,
             reminder_timer: None,
+            reminder_written_at: None,
             downloads: Default::default(),
             downloads_history_loaded: false,
             download_requests: HashMap::new(),
