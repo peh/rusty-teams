@@ -276,6 +276,27 @@ impl ConversationView {
         }
     }
 
+    pub(super) fn set_reminder(
+        &mut self,
+        message_id: &str,
+        choice: crate::reminders::ReminderChoice,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(conversation_id) = self.conversation_id() {
+            self.app.update(cx, |state, cx| {
+                state.set_reminder(&conversation_id, message_id, choice, cx)
+            });
+        }
+    }
+
+    pub(super) fn remove_reminder(&mut self, message_id: &str, cx: &mut Context<Self>) {
+        if let Some(conversation_id) = self.conversation_id() {
+            self.app.update(cx, |state, cx| {
+                state.remove_reminder(&conversation_id, message_id, cx)
+            });
+        }
+    }
+
     pub(super) fn toggle_pinned(
         &mut self,
         message_id: &str,

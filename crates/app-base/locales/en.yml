@@ -1366,6 +1366,8 @@ sidebar:
     meetings: Meeting chats
     muted: Muted
   quick_view:
+    reminders: "Reminders"
+    reminders_empty: "No reminders. Use Remind me in the ... menu of a message."
     mentions: Mentions
     drafts: Drafts
     saved: Saved
@@ -1979,6 +1981,13 @@ base:
   taskbar:
     unread_chats: "Unread chats"
 state:
+  reminder:
+    now: "Now"
+    later_today: "Later today"
+    tomorrow: "Tomorrow"
+    next_week: "Next week"
+    toast_subtitle: "Reminder"
+    toast_hidden: "You have a reminder for a message"
   activity:
     filter:
       all: "All"
@@ -2445,6 +2454,9 @@ members:
   remove_title: "Remove %{name} from the conversation?"
   view_and_add: "View and add participants"
 message_menu:
+  edit_reminder: "Edit reminder"
+  remind_me: "Remind me"
+  remove_reminder: "Remove reminder"
   agents: "Agents"
   copy_text: "Copy text"
   edit: "Edit"
@@ -2458,6 +2470,7 @@ message_menu:
   unpin: "Unpin"
   unsave: "Unsave this message"
 message_row:
+  reminder_due: "Reminder: %{time}"
   edited: "Edited"
   forwarded: "Forwarded"
   new: "New"
@@ -2499,6 +2512,8 @@ profile_card:
   unknown_person: "Unknown person"
   video_call_with: "Start a video call with %{name}"
 quick_view:
+  complete: "Complete"
+  reminder_due: "Due"
   unknown_author: "Unknown"
   unsave: "Unsave"
 reactions:

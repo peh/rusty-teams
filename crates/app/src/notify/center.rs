@@ -599,6 +599,7 @@ impl NotificationCenter {
             AppEvent::FollowedStatus { user_id, text } => {
                 self.present_status_change(user_id, &text, cx)
             }
+            AppEvent::ReminderDue(reminder) => self.present_reminder(reminder, cx),
             _ => {}
         }
         // Rings, reminders, calls and calendar edits need the tick; presence, typing,
@@ -829,6 +830,34 @@ impl NotificationCenter {
         let user_id = user_id.to_owned();
         self.app
             .update(cx, |state, cx| state.request_avatars(vec![user_id], cx));
+        self.sync_windows(cx);
+    }
+
+    /// A local message reminder came due: a toast like the message's own, with Teams' sound
+    /// and quiet rules for own features. Clicking it opens the message.
+    fn present_reminder(&mut self, reminder: &store::ReminderRecord, cx: &mut Context<Self>) {
+        let decision = self.own_feature_decision(cx);
+        if !decision.toast {
+            return;
+        }
+        let incoming = {
+            let state = self.app.read(cx);
+            let me = state.directory.me.as_ref().map(|me| me.user_id.as_str());
+            state
+                .message_record(&reminder.conversation_id, &reminder.message_id)
+                .and_then(|record| {
+                    super::incoming::build_incoming(&record, &state.store, &state.sidebar, me)
+                })
+                .unwrap_or_else(|| reminder_incoming(reminder))
+        };
+        let now = Instant::now();
+        let id = self.stack.push_reminder(&incoming, now);
+        if let Some(model) = self.stack.get_mut(id) {
+            model.time = crate::format::clock_label(&chrono::Local::now());
+        }
+        if decision.sound {
+            self.play_notification_sound(cx);
+        }
         self.sync_windows(cx);
     }
 
@@ -1869,7 +1898,10 @@ impl NotificationCenter {
                 .flat_map(|source| unread_conversation_ids(&source.state.read(cx).sidebar))
                 .collect();
             let chat_messages = message_toasts.iter().filter(|toast| {
-                toast.agent.is_none() && !toast.status_change && !toast.conversation_id.is_empty()
+                toast.agent.is_none()
+                    && !toast.status_change
+                    && !toast.reminder
+                    && !toast.conversation_id.is_empty()
             });
             for toast in chat_messages {
                 self.desktop_history.published(
@@ -2900,6 +2932,25 @@ fn demo_incoming() -> Vec<Incoming> {
             false,
         ),
     ]
+}
+
+/// The toast of a reminder whose message has left the cache: what the reminder kept of it.
+fn reminder_incoming(reminder: &store::ReminderRecord) -> Incoming {
+    Incoming {
+        conversation_id: reminder.conversation_id.clone(),
+        message_id: reminder.message_id.clone(),
+        kind: ChatKind::Direct,
+        chat_title: String::new(),
+        sender_id: reminder.author_id.clone(),
+        sender_name: reminder.author_name.clone().unwrap_or_default(),
+        preview: Preview::Text(reminder.preview.clone()),
+        mentions_me: false,
+        muted: false,
+        signals: Default::default(),
+        chat: Default::default(),
+        created_at: reminder.created_at,
+        importance: Default::default(),
+    }
 }
 
 #[cfg(test)]

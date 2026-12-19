@@ -13,7 +13,7 @@ use super::link_preview::{link_preview_card, meeting_join_chip};
 use super::message_actions::{add_reaction_pill, message_toolbar};
 use super::message_row::{
     BODY_SIZE, RowActions, deleted_tombstone, delivery_note, forwarded_header, has_text,
-    on_right_click,
+    on_right_click, reminder_mark,
 };
 use super::profile_card::opens_profile;
 use super::reaction_pills::{PILL_HEIGHT, reaction_pills};
@@ -188,6 +188,7 @@ fn message_header(
     author: String,
     profile_user: Option<&str>,
     saved: bool,
+    reminder: Option<SharedString>,
     pinned: bool,
 ) -> Div {
     h_flex()
@@ -204,6 +205,9 @@ fn message_header(
         .when(pinned, |line| line.child(pinned_marker()))
         .when(saved, |line| {
             line.child(icon(IconName::Bookmark, 12., theme::accent_text()))
+        })
+        .when_some(reminder, |line, label| {
+            line.child(reminder_mark(&row.key, label, 13., theme::accent_text()))
         })
         .when(row.delivery == Delivery::Sending, |line| {
             line.child(symbol("schedule", 13., theme::text_muted()))
@@ -270,6 +274,7 @@ fn message_block(
         None => message_content(row, index, directory, &actions, cx),
     };
     let saved = actions.saved;
+    let reminder = actions.reminder.clone();
     let pinned = actions.pinned && role == Role::Root;
     let RowActions {
         delivery,
@@ -338,6 +343,7 @@ fn message_block(
                         author,
                         profile_user,
                         saved,
+                        reminder.clone(),
                         pinned,
                     )),
             )
@@ -357,6 +363,7 @@ fn message_block(
                         author,
                         profile_user,
                         saved,
+                        reminder.clone(),
                         pinned,
                     ))
                     .child(details),

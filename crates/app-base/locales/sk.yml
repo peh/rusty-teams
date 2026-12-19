@@ -1366,6 +1366,8 @@ sidebar:
     meetings: Chaty schôdzí
     muted: Stlmené
   quick_view:
+    reminders: "Pripomienky"
+    reminders_empty: "Žiadne pripomienky. Použite Pripomenúť v ponuke ... správy."
     mentions: Zmienenia
     drafts: Koncepty
     saved: Uložené
@@ -1979,6 +1981,13 @@ base:
   taskbar:
     unread_chats: "Neprečítané chaty"
 state:
+  reminder:
+    now: "Teraz"
+    later_today: "Neskôr dnes"
+    tomorrow: "Zajtra"
+    next_week: "Budúci týždeň"
+    toast_subtitle: "Pripomienka"
+    toast_hidden: "Máte pripomienku na správu"
   activity:
     filter:
       all: "Všetky"
@@ -2445,6 +2454,9 @@ members:
   remove_title: "Odstrániť používateľa %{name} z konverzácie?"
   view_and_add: "Zobraziť a pridať účastníkov"
 message_menu:
+  edit_reminder: "Upraviť pripomienku"
+  remind_me: "Pripomenúť"
+  remove_reminder: "Odstrániť pripomienku"
   agents: "Agenti"
   copy_text: "Kopírovať text"
   edit: "Upraviť"
@@ -2458,6 +2470,7 @@ message_menu:
   unpin: "Odopnúť"
   unsave: "Odstrániť túto správu z uložených"
 message_row:
+  reminder_due: "Pripomienka: %{time}"
   edited: "Upravené"
   forwarded: "Preposlané"
   new: "Nové"
@@ -2499,6 +2512,8 @@ profile_card:
   unknown_person: "Neznáma osoba"
   video_call_with: "Začať videohovor s používateľom %{name}"
 quick_view:
+  complete: "Dokončiť"
+  reminder_due: "Splatné"
   unknown_author: "Neznáme"
   unsave: "Odstrániť z uložených"
 reactions:

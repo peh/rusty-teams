@@ -134,9 +134,9 @@ pub use chatsvc::{
 pub use chatsvc::{ActivityHorizons, ActivityItem, ActivitySnapshot};
 pub use chatsvc::{
     CallDirection, CallLogEntry, CallOutcome, ChatApp, ForcedAvailability, ForcedKind,
-    ForwardResult, Gif, PinnedMessage, PostFollowState, PresenceStatus, SavedMessage,
-    ScheduledDraft, StatusNote, WindowDirection, WorkLocation, WorkLocationKind,
-    WorkLocationSource,
+    ForwardResult, Gif, MessageReminder, PinnedMessage, PostFollowState, PresenceStatus,
+    ReminderChange, SavedMessage, ScheduledDraft, StatusNote, WindowDirection, WorkLocation,
+    WorkLocationKind, WorkLocationSource,
 };
 pub use chatsvc::{ChannelPrivacy, ChatSection, ChatSectionSettings, RecordingPolicy};
 pub use chatsvc::{
