@@ -1366,6 +1366,8 @@ sidebar:
     meetings: Conversations de réunion
     muted: En sourdine
   quick_view:
+    reminders: "Rappels"
+    reminders_empty: "Aucun rappel. Utilisez Me le rappeler dans le menu ... d'un message."
     mentions: Mentions
     drafts: Brouillons
     saved: Enregistrés
@@ -1979,6 +1981,13 @@ base:
   taskbar:
     unread_chats: "Conversations non lues"
 state:
+  reminder:
+    now: "Maintenant"
+    later_today: "Plus tard aujourd'hui"
+    tomorrow: "Demain"
+    next_week: "La semaine prochaine"
+    toast_subtitle: "Rappel"
+    toast_hidden: "Vous avez un rappel pour un message"
   activity:
     filter:
       all: "Tout"
@@ -2445,6 +2454,9 @@ members:
   remove_title: "Retirer %{name} de la conversation ?"
   view_and_add: "Afficher et ajouter des participants"
 message_menu:
+  edit_reminder: "Modifier le rappel"
+  remind_me: "Me le rappeler"
+  remove_reminder: "Supprimer le rappel"
   agents: "Agents"
   copy_text: "Copier le texte"
   edit: "Modifier"
@@ -2458,6 +2470,7 @@ message_menu:
   unpin: "Désépingler"
   unsave: "Ne plus enregistrer ce message"
 message_row:
+  reminder_due: "Rappel : %{time}"
   edited: "Modifié"
   forwarded: "Transféré"
   new: "Nouveau"
@@ -2499,6 +2512,8 @@ profile_card:
   unknown_person: "Personne inconnue"
   video_call_with: "Démarrer un appel vidéo avec %{name}"
 quick_view:
+  complete: "Terminer"
+  reminder_due: "Échu"
   unknown_author: "Inconnu"
   unsave: "Ne plus enregistrer"
 reactions:

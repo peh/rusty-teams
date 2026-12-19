@@ -19,6 +19,7 @@ use crate::emoticons::emoji_presentation;
 use crate::forward_selection::{forward_label, multiple_messages_label, this_message_label};
 use crate::i18n::tr;
 use crate::post_follow::follow_label;
+use crate::reminders::ReminderChoice;
 use crate::rows::reaction_glyph;
 use crate::share_outlook::share_to_outlook_label;
 use crate::theme::{self, ElevatedSurface as _};
@@ -28,10 +29,13 @@ const BAR_PADDING: f32 = 3.;
 const BAR_ICON: f32 = 16.;
 const DELEGATE_ITEM_WIDTH: f32 = 188.;
 const DELEGATE_AGENT_SIZE: f32 = 11.;
+const REMIND_ITEM_WIDTH: f32 = 188.;
 const ADD_REACTION_ICON: f32 = 15.;
 const ADD_REACTION_EXTRA_WIDTH: f32 = 8.;
 
 pub type Action = Rc<dyn Fn(&mut Window, &mut App)>;
+/// Sets a reminder at the time the menu showed for the picked choice.
+pub type RemindAction = Rc<dyn Fn(chrono::DateTime<chrono::Utc>, &mut Window, &mut App)>;
 pub type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 #[derive(Clone)]
@@ -54,6 +58,8 @@ pub struct MessageMenu {
     pub share_to_outlook: Option<Action>,
     pub save: Option<Action>,
     pub saved: bool,
+    pub remind: Option<RemindAction>,
+    pub remove_reminder: Option<Action>,
     pub toggle_pinned: Option<Action>,
     pub pinned: bool,
     pub toggle_follow: Option<Action>,
@@ -221,6 +227,8 @@ pub struct MenuActions {
     translate_label: SharedString,
     save: Option<Action>,
     saved: bool,
+    remind: Option<RemindAction>,
+    remove_reminder: Option<Action>,
     toggle_pinned: Option<Action>,
     pinned: bool,
     toggle_follow: Option<Action>,
@@ -246,6 +254,8 @@ impl MenuActions {
             translate_label: menu.translate_label.clone(),
             save: menu.save.clone(),
             saved: menu.saved,
+            remind: menu.remind.clone(),
+            remove_reminder: menu.remove_reminder.clone(),
             toggle_pinned: menu.toggle_pinned.clone(),
             pinned: menu.pinned,
             toggle_follow: menu.toggle_follow.clone(),
@@ -345,6 +355,22 @@ impl MenuActions {
                 item(tr("message_menu.save"), IconName::Bookmark, save)
             });
         }
+        if let Some(remind) = self.remind.clone() {
+            // Teams: "Remind me", or "Edit reminder" once one is set, with Remove reminder last.
+            let remove = self.remove_reminder.clone();
+            let label = if remove.is_some() {
+                tr("message_menu.edit_reminder")
+            } else {
+                tr("message_menu.remind_me")
+            };
+            popup = popup.submenu_with_icon(
+                Some(IconName::AlarmClock.into()),
+                label,
+                window,
+                cx,
+                move |submenu, _, _| remind_entries(submenu, &remind, remove.clone()),
+            );
+        }
         if let Some(toggle_pinned) = self.toggle_pinned.clone() {
             popup = popup.item(if self.pinned {
                 item(tr("message_menu.unpin"), IconName::PinOff, toggle_pinned)
@@ -422,6 +448,46 @@ fn more_button(menu: &MessageMenu, cx: &App) -> AnyElement {
         })
         .on_open_change(move |open, window, cx| pin(*open, window, cx))
         .into_any_element()
+}
+
+/// Teams' choices, each with the time it lands on, like the scheduled-send presets.
+fn remind_entries(popup: PopupMenu, remind: &RemindAction, remove: Option<Action>) -> PopupMenu {
+    let now = chrono::Local::now();
+    let mut popup = popup;
+    for choice in ReminderChoice::ALL {
+        let (label, time, at) = (
+            choice.label(),
+            choice.hint(now).unwrap_or_default(),
+            choice.at(now),
+        );
+        let remind = remind.clone();
+        popup = popup.item(
+            PopupMenuItem::element(move |_, _| {
+                h_flex()
+                    .w(px(REMIND_ITEM_WIDTH))
+                    .gap(px(12.))
+                    .items_center()
+                    .justify_between()
+                    .child(div().flex_1().min_w_0().truncate().child(label.clone()))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(DELEGATE_AGENT_SIZE))
+                            .text_color(theme::text_faint())
+                            .child(time.clone()),
+                    )
+            })
+            .on_click(move |_, window, cx| remind(at, window, cx)),
+        );
+    }
+    if let Some(remove) = remove {
+        popup = popup.separator().item(
+            PopupMenuItem::new(tr("message_menu.remove_reminder"))
+                .icon(IconName::Trash)
+                .on_click(move |_, window, cx| remove(window, cx)),
+        );
+    }
+    popup
 }
 
 fn delegate_entries(

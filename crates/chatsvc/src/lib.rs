@@ -29,6 +29,7 @@ pub mod language_settings;
 pub mod links;
 mod mask;
 pub mod members;
+pub mod message_reminders;
 pub mod messages;
 pub mod messaging_policy;
 pub mod personal;
@@ -117,6 +118,7 @@ pub use members::{
     HistoryShare, INVALID_TOPIC_CHARACTER, MAX_HISTORY_DAYS, MAX_TOPIC_LENGTH, ThreadMembers,
     TopicProblem, topic_problem,
 };
+pub use message_reminders::{MessageReminder, ReminderChange};
 pub use messages::{ConversationRef, Messages};
 pub use pins::{
     ChannelLayout, ChannelTab, Folder, FolderKind, Folders, ListedChannel, ListedTeam,

@@ -117,13 +117,13 @@ pub fn message_payload(
         Urgency::Normal
     };
     let mut actions = Vec::new();
-    if !model.watched() {
+    if !model.watched() && !model.reminder {
         actions.push(DesktopAction {
             id: action::MARK_READ,
             label: labels.mark_read.clone(),
         });
     }
-    if model.agent.is_none() && !model.status_change && !model.watched() {
+    if model.agent.is_none() && !model.status_change && !model.reminder && !model.watched() {
         actions.push(DesktopAction {
             id: action::REPLY,
             label: labels.reply.clone(),
@@ -150,6 +150,8 @@ fn message_replace_key(model: &ToastModel) -> String {
         format!("agent:{}", model.id)
     } else if model.status_change {
         format!("status:{}", model.id)
+    } else if model.reminder {
+        format!("reminder:{}", model.id)
     } else {
         format!("conversation:{}", model.conversation_id)
     }
@@ -291,6 +293,7 @@ mod tests {
             fade: Fade::shown(Instant::now()),
             agent: None,
             status_change: false,
+            reminder: false,
             urgent,
             org: None,
             source: None,
@@ -397,6 +400,15 @@ mod tests {
                 .actions
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_reminder_offers_no_actions_and_keeps_its_own_banner() {
+        let mut model = toast(false, false, Preview::Text("hi".into()));
+        model.reminder = true;
+        let payload = message_payload(&model, true, &message_labels());
+        assert!(payload.actions.is_empty());
+        assert_eq!(payload.replace_key, format!("reminder:{}", model.id));
     }
 
     #[test]
