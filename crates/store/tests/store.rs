@@ -4,7 +4,8 @@ use store::{
     AvatarRecord, ChannelLayoutRecord, ChannelMentions, ChannelNotificationLevel,
     ChannelNotifications, ChannelReadState, ChannelRecord, ChannelTabRecord, ChatPreview,
     ChatRecord, FolderRecord, MemberRecord, MessageImportance, MessageRecord, ReadHorizonRecord,
-    RecentScope, Store, SyncState, TeamLayoutRecord, TeamRecord, TeamRights, UNKNOWN_USER_NAME,
+    RecentScope, ReminderRecord, Store, SyncState, TeamLayoutRecord, TeamRecord, TeamRights,
+    UNKNOWN_USER_NAME,
 };
 
 #[test]
@@ -2546,4 +2547,49 @@ fn a_chat_without_a_last_message_keeps_the_time_of_its_last_real_activity() {
         store.chat("empty").unwrap().unwrap().last_message_at,
         Some(at(3))
     );
+}
+
+fn reminder(conversation_id: &str, message_id: &str, minute: u32) -> ReminderRecord {
+    ReminderRecord {
+        conversation_id: conversation_id.to_owned(),
+        message_id: message_id.to_owned(),
+        root_id: None,
+        author_id: Some("ada".to_owned()),
+        author_name: Some("Ada".to_owned()),
+        preview: "Can you check the numbers?".to_owned(),
+        remind_at: at(minute),
+        created_at: at(1),
+        notified: false,
+        completed_at: None,
+    }
+}
+
+#[test]
+fn a_reminder_is_kept_soonest_first_replaced_per_message_deleted_and_synced() {
+    let store = Store::open_in_memory().unwrap();
+    store.save_reminder(&reminder("c", "late", 30)).unwrap();
+    store.save_reminder(&reminder("c", "soon", 10)).unwrap();
+    let ids: Vec<_> = store
+        .reminders()
+        .unwrap()
+        .into_iter()
+        .map(|record| record.message_id)
+        .collect();
+    assert_eq!(ids, ["soon", "late"]);
+
+    let mut moved = reminder("c", "soon", 40);
+    moved.notified = true;
+    moved.root_id = Some("post".to_owned());
+    moved.completed_at = Some(reminder("c", "soon", 45).remind_at);
+    store.save_reminder(&moved).unwrap();
+    let stored = store.reminders().unwrap();
+    assert_eq!(stored.len(), 2);
+    assert_eq!(stored[1], moved);
+
+    store.delete_reminder("c", "late").unwrap();
+    assert_eq!(store.reminders().unwrap(), [moved]);
+
+    let synced = [reminder("d", "new", 20)];
+    store.replace_reminders(&synced).unwrap();
+    assert_eq!(store.reminders().unwrap(), synced);
 }

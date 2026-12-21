@@ -1377,6 +1377,8 @@ sidebar:
     meetings: "모임 채팅"
     muted: "음소거됨"
   quick_view:
+    reminders: "미리 알림"
+    reminders_empty: "새 미리 알림이 없습니다."
     mentions: "멘션"
     drafts: "초안"
     saved: "저장됨"
@@ -1998,6 +2000,22 @@ base:
   taskbar:
     unread_chats: "읽지 않은 채팅"
 state:
+  reminder:
+    now: "지금"
+    later_today: "오늘 나중에"
+    tomorrow: "내일"
+    next_week: "다음 주"
+    toast_subtitle: "미리 알림"
+    toast_hidden: "메시지에 대한 미리 알림이 있습니다"
+    custom: "사용자 지정"
+    custom_add: "추가"
+    custom_date: "날짜"
+    custom_subtitle: "날짜와 시간을 설정하세요"
+    custom_time: "시간"
+    custom_title: "사용자 지정 미리 알림 만들기"
+    filter_completed: "완료됨"
+    filter_due: "기한"
+    filter_upcoming: "예정"
   activity:
     filter:
       all: "모두"
@@ -2465,6 +2483,9 @@ members:
   remove_title: "대화에서 %{name} 님을 제거하시겠습니까?"
   view_and_add: "참가자 보기 및 추가"
 message_menu:
+  edit_reminder: "미리 알림 편집"
+  remind_me: "알림 설정"
+  remove_reminder: "미리 알림 제거"
   agents: "에이전트"
   copy_text: "텍스트 복사"
   edit: "편집"
@@ -2478,6 +2499,7 @@ message_menu:
   unpin: "고정 해제"
   unsave: "이 메시지 저장 안 함"
 message_row:
+  reminder_due: "미리 알림: %{time}"
   edited: "편집됨"
   forwarded: "전달됨"
   new: "신규"
@@ -2520,6 +2542,11 @@ profile_card:
   unknown_person: "알 수 없는 사용자"
   video_call_with: "%{name}에서 영상 통화 시작"
 quick_view:
+  complete: "완료됨으로 표시"
+  completed: "완료됨"
+  go_to_conversation: "대화로 이동"
+  more: "추가 옵션"
+  reminder_due: "기한 %{time}"
   unknown_author: "알 수 없음"
   unsave: "저장 취소"
 reactions:

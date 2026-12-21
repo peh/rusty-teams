@@ -1,20 +1,26 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use app_base::format::Zone;
 use app_ui_kit::render::elements::emoji_text;
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{h_flex, tooltip::Tooltip, v_flex};
+use gpui_kit::component::{Sizable as _, h_flex, tooltip::Tooltip, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use store::ReminderRecord;
 use teams_core::SavedMessage;
 
 use super::avatar::person_avatar;
+use super::message_actions::{Action, RemindAction, remind_entries};
 use super::scroll_edge::with_top_edge;
 use super::widgets::icon;
 use crate::activity::{ActivityCenter, Entry, Kind};
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_with};
+use crate::reminders::{ReminderFilter, ReminderStatus};
 use store::Sidebar;
 
 use crate::app_state::{AppEvent, AppState, QuickView, selection_for, selection_title};
@@ -40,6 +46,8 @@ pub struct QuickRow {
     pub time: String,
     pub preview: String,
     pub saved: Option<SavedMessage>,
+    /// A reminder row, with where the reminder stands and when it is due.
+    pub reminder: Option<(ReminderStatus, DateTime<Utc>)>,
 }
 
 fn place_of(sidebar: &Sidebar, conversation_id: &str) -> Option<String> {
@@ -78,6 +86,7 @@ pub fn mention_rows(
                 time: time_label(entry.updated_at, today, offset),
                 preview: entry.preview.clone(),
                 saved: None,
+                reminder: None,
             }
         })
         .collect()
@@ -100,6 +109,7 @@ pub fn draft_rows(previews: &HashMap<String, LocalPreview>, sidebar: &Sidebar) -
                 time: String::new(),
                 preview: text.clone(),
                 saved: None,
+                reminder: None,
             })
         })
         .collect();
@@ -129,8 +139,58 @@ pub fn saved_rows(
             time: time_label(item.saved_at, today, offset),
             preview: item.preview.clone(),
             saved: Some(item.clone()),
+            reminder: None,
         })
         .collect()
+}
+
+/// Teams' Reminders view: due reminders first, then upcoming ones, each soonest first, then
+/// completed ones, narrowed to the statuses the filter chips have on.
+pub fn reminder_rows(
+    items: &[ReminderRecord],
+    sidebar: &Sidebar,
+    filter: ReminderFilter,
+    now: DateTime<Local>,
+) -> Vec<QuickRow> {
+    let utc_now = now.with_timezone(&Utc);
+    let mut rows: Vec<QuickRow> = items
+        .iter()
+        .filter_map(|item| {
+            let status = ReminderStatus::of(item, utc_now);
+            filter.shows(status).then(|| QuickRow {
+                conversation_id: item.conversation_id.clone(),
+                message_id: Some(item.message_id.clone()),
+                author_id: item.author_id.clone(),
+                author: item
+                    .author_name
+                    .clone()
+                    .unwrap_or_else(|| tr("quick_view.unknown_author")),
+                place: place_of(sidebar, &item.conversation_id).unwrap_or_default(),
+                time: reminder_time_label(status, item.remind_at, now),
+                preview: item.preview.clone(),
+                saved: None,
+                reminder: Some((status, item.remind_at)),
+            })
+        })
+        .collect();
+    rows.sort_by_key(|row| row.reminder.map(|(status, _)| status));
+    rows
+}
+
+/// Teams: "Due 10:30 AM" on a due reminder, the date ("12/22") on a later one; a time of
+/// today shows as the clock.
+fn reminder_time_label(status: ReminderStatus, at: DateTime<Utc>, now: DateTime<Local>) -> String {
+    let local = at.with_timezone(&Local);
+    let when = if local.date_naive() == now.date_naive() {
+        format::clock_label(&local)
+    } else {
+        format::day_month_label(local.date_naive())
+    };
+    match status {
+        ReminderStatus::Due => tr_with("quick_view.reminder_due", &[("time", &when)]),
+        ReminderStatus::Upcoming => when,
+        ReminderStatus::Completed => tr("quick_view.completed"),
+    }
 }
 
 pub enum QuickViewEvent {
@@ -144,6 +204,7 @@ pub struct QuickViewPane {
     app: Entity<AppState>,
     activity: Entity<ActivityCenter>,
     scroll: ScrollHandle,
+    reminder_filter: ReminderFilter,
     _observations: [Subscription; 2],
 }
 
@@ -153,6 +214,7 @@ fn quick_event(event: &AppEvent) -> bool {
     matches!(
         event,
         AppEvent::Saved
+            | AppEvent::Reminders
             | AppEvent::LocalPreviews
             | AppEvent::Sidebar
             | AppEvent::Directory
@@ -181,6 +243,7 @@ impl QuickViewPane {
             app,
             activity,
             scroll: ScrollHandle::new(),
+            reminder_filter: ReminderFilter::default(),
             _observations: observations,
         }
     }
@@ -198,6 +261,12 @@ impl QuickViewPane {
             ),
             QuickView::Drafts => draft_rows(&state.local_previews, &state.sidebar),
             QuickView::Saved => saved_rows(state.saved.items(), &state.sidebar, today, offset),
+            QuickView::Reminders => reminder_rows(
+                state.reminders.items(),
+                &state.sidebar,
+                self.reminder_filter,
+                Local::now(),
+            ),
         }
     }
 
@@ -252,6 +321,10 @@ impl QuickViewPane {
                     app.update(cx, |state, cx| state.set_saved(entry, false, cx));
                 })
         });
+        let reminder_actions = row
+            .reminder
+            .map(|(status, at)| self.reminder_actions(row, status, at, &group, cx));
+        let reminder = row.reminder;
         let directory = &self.app.read(cx).directory;
         h_flex()
             .id(ElementId::Name(format!("quick-row-{index}").into()))
@@ -296,14 +369,17 @@ impl QuickViewPane {
                                     .text_color(theme::text_muted())
                                     .child(row.place.clone()),
                             )
-                            .child(
-                                div()
+                            .child(match reminder {
+                                Some((status, _)) => {
+                                    reminder_chip(status, row.time.clone(), &group)
+                                }
+                                None => div()
                                     .flex_none()
                                     .pr(px(BUTTON_SIZE + 8.))
                                     .text_size(px(12.))
                                     .text_color(theme::text_muted())
                                     .child(row.time.clone()),
-                            ),
+                            }),
                     )
                     .child(
                         div()
@@ -316,6 +392,7 @@ impl QuickViewPane {
                     ),
             )
             .children(unsave)
+            .children(reminder_actions)
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.emit(QuickViewEvent::Open {
                     conversation_id: conversation_id.clone(),
@@ -323,6 +400,209 @@ impl QuickViewPane {
                 });
             }))
             .into_any_element()
+    }
+}
+
+/// Teams' due chip: an alarm and "Due 10:30 AM" in the accent colour, the date in grey on a
+/// later reminder. The row's hover actions take its place.
+fn reminder_chip(status: ReminderStatus, text: String, group: &SharedString) -> Div {
+    let (glyph, background, foreground) = match status {
+        ReminderStatus::Due => (IconName::AlarmClock, theme::accent(), theme::on_accent()),
+        ReminderStatus::Upcoming => (
+            IconName::AlarmClock,
+            theme::popup_hover(),
+            theme::text_soft(),
+        ),
+        ReminderStatus::Completed => (IconName::Check, theme::popup_hover(), theme::text_muted()),
+    };
+    h_flex()
+        .flex_none()
+        .h(px(20.))
+        .px(px(6.))
+        .gap(px(4.))
+        .items_center()
+        .rounded(px(4.))
+        .bg(background)
+        .text_size(px(12.))
+        .text_color(foreground)
+        .group_hover(group.clone(), |chip| chip.invisible())
+        .child(icon(glyph, 12., foreground))
+        .child(text)
+}
+
+impl QuickViewPane {
+    /// Teams' Due, Upcoming and Completed chips above the Reminders list.
+    fn reminder_filters(&self, cx: &Context<Self>) -> Div {
+        h_flex()
+            .flex_none()
+            .px(px(HEADER_PADDING))
+            .pb(px(12.))
+            .gap(px(8.))
+            .children(ReminderStatus::ALL.into_iter().map(|status| {
+                let on = self.reminder_filter.is_on(status);
+                div()
+                    .id(ElementId::Name(
+                        format!("reminder-filter-{status:?}").into(),
+                    ))
+                    .h(px(28.))
+                    .px(px(12.))
+                    .flex()
+                    .items_center()
+                    .rounded_full()
+                    .text_size(px(13.))
+                    .cursor_pointer()
+                    .when(on, |chip| {
+                        chip.bg(theme::accent()).text_color(theme::on_accent())
+                    })
+                    .when(!on, |chip| {
+                        chip.bg(theme::popup_hover())
+                            .text_color(theme::text_soft())
+                            .hover(|chip| chip.bg(theme::border_strong()))
+                    })
+                    .child(status.label())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.reminder_filter.toggle(status);
+                        cx.notify();
+                    }))
+            }))
+    }
+
+    /// Teams' hover actions on a reminder: Mark as completed, and a menu with Edit reminder,
+    /// Remove reminder, Save this message and Go to conversation.
+    fn reminder_actions(
+        &self,
+        row: &QuickRow,
+        status: ReminderStatus,
+        at: DateTime<Utc>,
+        group: &SharedString,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let conversation_id = row.conversation_id.clone();
+        let message_id = row.message_id.clone().unwrap_or_default();
+        // Ids follow the message, so an open menu stays on its row when the list re-sorts.
+        let id = |prefix: &str| ElementId::Name(format!("{prefix}-{message_id}").into());
+        let saved = self.app.read(cx).is_saved(&conversation_id, &message_id);
+        let complete = (status != ReminderStatus::Completed).then(|| {
+            let (app, conversation_id, message_id) = (
+                self.app.clone(),
+                conversation_id.clone(),
+                message_id.clone(),
+            );
+            div()
+                .id(id("quick-complete"))
+                .size(px(BUTTON_SIZE))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.))
+                .cursor_pointer()
+                .hover(|button| button.bg(theme::popup_hover()))
+                .child(icon(IconName::CircleCheck, 14., theme::text_muted()))
+                .tooltip(|window, cx| Tooltip::new(tr("quick_view.complete")).build(window, cx))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    app.update(cx, |state, cx| {
+                        state.complete_reminder(&conversation_id, &message_id, cx)
+                    });
+                })
+        });
+        let remind: RemindAction = {
+            let (app, conversation_id, message_id) = (
+                self.app.clone(),
+                conversation_id.clone(),
+                message_id.clone(),
+            );
+            Rc::new(move |remind_at, _, cx| {
+                app.update(cx, |state, cx| {
+                    state.set_reminder(&conversation_id, &message_id, remind_at, cx)
+                });
+            })
+        };
+        let remove: Action = {
+            let (app, conversation_id, message_id) = (
+                self.app.clone(),
+                conversation_id.clone(),
+                message_id.clone(),
+            );
+            Rc::new(move |_, cx| {
+                app.update(cx, |state, cx| {
+                    state.remove_reminder(&conversation_id, &message_id, cx)
+                });
+            })
+        };
+        let save: Action = {
+            let (app, conversation_id, message_id) = (
+                self.app.clone(),
+                conversation_id.clone(),
+                message_id.clone(),
+            );
+            Rc::new(move |_, cx| {
+                app.update(cx, |state, cx| {
+                    state.toggle_reminder_saved(&conversation_id, &message_id, cx)
+                });
+            })
+        };
+        let open: Action = {
+            let pane = cx.entity().downgrade();
+            let message_id = Some(message_id.clone());
+            Rc::new(move |_, cx| {
+                pane.update(cx, |_, cx| {
+                    cx.emit(QuickViewEvent::Open {
+                        conversation_id: conversation_id.clone(),
+                        message_id: message_id.clone(),
+                    })
+                })
+                .ok();
+            })
+        };
+        let more = Button::new(id("quick-more"))
+            .ghost()
+            .small()
+            .icon(IconName::Ellipsis)
+            .tooltip(tr("quick_view.more"))
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |popup, window, cx| {
+                let (remind, remove, save, open) =
+                    (remind.clone(), remove.clone(), save.clone(), open.clone());
+                popup
+                    .submenu_with_icon(
+                        Some(IconName::AlarmClock.into()),
+                        tr("message_menu.edit_reminder"),
+                        window,
+                        cx,
+                        move |submenu, _, _| remind_entries(submenu, &remind, None, Some(at)),
+                    )
+                    .item(
+                        PopupMenuItem::new(tr("message_menu.remove_reminder"))
+                            .icon(IconName::Trash)
+                            .on_click(move |_, window, cx| remove(window, cx)),
+                    )
+                    .item(if saved {
+                        PopupMenuItem::new(tr("message_menu.unsave"))
+                            .icon(IconName::BookmarkOff)
+                            .on_click(move |_, window, cx| save(window, cx))
+                    } else {
+                        PopupMenuItem::new(tr("message_menu.save"))
+                            .icon(IconName::Bookmark)
+                            .on_click(move |_, window, cx| save(window, cx))
+                    })
+                    .item(
+                        PopupMenuItem::new(tr("quick_view.go_to_conversation"))
+                            .icon(IconName::MessageSquare)
+                            .on_click(move |_, window, cx| open(window, cx)),
+                    )
+            });
+        h_flex()
+            .id(id("quick-reminder-actions"))
+            .absolute()
+            .right(px(8.))
+            .top(px(8.))
+            .gap(px(2.))
+            .items_center()
+            .invisible()
+            .group_hover(group.clone(), |actions| actions.visible())
+            .children(complete)
+            .child(more)
+            .on_click(|_, _, cx| cx.stop_propagation())
     }
 }
 
@@ -359,6 +639,9 @@ impl Render for QuickViewPane {
             .bg(theme::surface())
             .overflow_hidden()
             .child(self.header(view, rows.len()))
+            .when(view == QuickView::Reminders, |pane| {
+                pane.child(self.reminder_filters(cx))
+            })
             .child(div().w_full().h(px(1.)).flex_none().bg(theme::border()))
             .child(with_top_edge(
                 v_flex()
@@ -383,9 +666,10 @@ mod tests {
     use chrono::{FixedOffset, NaiveDate, TimeZone, Utc};
     use store::Sidebar;
 
-    use super::{draft_rows, mention_rows};
+    use super::{draft_rows, mention_rows, reminder_rows, reminder_time_label};
     use crate::activity::{Actor, Entry, Kind};
     use crate::local_previews::LocalPreview;
+    use crate::reminders::{ReminderFilter, ReminderStatus};
 
     fn entry(id: &str, kind: Kind, minute: u32) -> Entry {
         Entry {
@@ -428,5 +712,75 @@ mod tests {
             ("19:chat".to_owned(), LocalPreview::NotSent),
         ]);
         assert!(draft_rows(&previews, &Sidebar::default()).is_empty());
+    }
+
+    fn reminder(message_id: &str, hour: u32, completed: bool) -> store::ReminderRecord {
+        let remind_at = Utc.with_ymd_and_hms(2026, 12, 21, hour, 0, 0).unwrap();
+        store::ReminderRecord {
+            conversation_id: "19:chat".to_owned(),
+            message_id: message_id.to_owned(),
+            root_id: None,
+            author_id: None,
+            author_name: Some("Ada".to_owned()),
+            preview: "Numbers?".to_owned(),
+            remind_at,
+            created_at: remind_at,
+            notified: false,
+            completed_at: completed.then_some(remind_at),
+        }
+    }
+
+    #[test]
+    fn reminders_list_due_then_upcoming_then_completed_and_follow_the_chips() {
+        let items = [
+            reminder("done", 8, true),
+            reminder("due", 9, false),
+            reminder("later", 15, false),
+        ];
+        let now = Utc
+            .with_ymd_and_hms(2026, 12, 21, 12, 0, 0)
+            .unwrap()
+            .with_timezone(&chrono::Local);
+        let ids = |filter| -> Vec<String> {
+            reminder_rows(&items, &Sidebar::default(), filter, now)
+                .into_iter()
+                .map(|row| row.message_id.unwrap())
+                .collect()
+        };
+        assert_eq!(ids(ReminderFilter::default()), ["due", "later", "done"]);
+        let mut filter = ReminderFilter::default();
+        filter.toggle(ReminderStatus::Completed);
+        assert_eq!(ids(filter), ["done"]);
+        filter.toggle(ReminderStatus::Upcoming);
+        assert_eq!(ids(filter), ["later", "done"]);
+    }
+
+    #[test]
+    fn reminder_times_read_like_teams() {
+        let now = chrono::Local
+            .with_ymd_and_hms(2026, 12, 21, 12, 0, 0)
+            .earliest()
+            .unwrap();
+        let today = chrono::Local
+            .with_ymd_and_hms(2026, 12, 21, 10, 30, 0)
+            .earliest()
+            .unwrap()
+            .with_timezone(&Utc);
+        let tomorrow = today + chrono::Duration::days(1);
+        let clock = crate::format::clock_label(&today.with_timezone(&chrono::Local));
+        let date =
+            crate::format::day_month_label(tomorrow.with_timezone(&chrono::Local).date_naive());
+        assert_eq!(
+            reminder_time_label(ReminderStatus::Due, today, now),
+            crate::i18n::tr_with("quick_view.reminder_due", &[("time", &clock)])
+        );
+        assert_eq!(
+            reminder_time_label(ReminderStatus::Upcoming, tomorrow, now),
+            date
+        );
+        assert_eq!(
+            reminder_time_label(ReminderStatus::Completed, today, now),
+            crate::i18n::tr("quick_view.completed")
+        );
     }
 }

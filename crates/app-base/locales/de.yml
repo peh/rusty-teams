@@ -1377,6 +1377,8 @@ sidebar:
     meetings: Besprechungschats
     muted: Stummgeschaltet
   quick_view:
+    reminders: "Erinnerungen"
+    reminders_empty: "Du hast keine neuen Erinnerungen."
     mentions: Erwähnungen
     drafts: Entwürfe
     saved: Gespeichert
@@ -1998,6 +2000,22 @@ base:
   taskbar:
     unread_chats: "Ungelesene Chats"
 state:
+  reminder:
+    now: "Jetzt"
+    later_today: "Später heute"
+    tomorrow: "Morgen"
+    next_week: "Nächste Woche"
+    toast_subtitle: "Erinnerung"
+    toast_hidden: "Du hast eine Erinnerung an eine Nachricht"
+    custom: "Benutzerdefiniert"
+    custom_add: "Hinzufügen"
+    custom_date: "Datum"
+    custom_subtitle: "Lege Datum und Uhrzeit fest"
+    custom_time: "Uhrzeit"
+    custom_title: "Benutzerdefinierte Erinnerung erstellen"
+    filter_completed: "Erledigt"
+    filter_due: "Fällig"
+    filter_upcoming: "Anstehend"
   activity:
     filter:
       all: "Alle"
@@ -2465,6 +2483,9 @@ members:
   remove_title: "%{name} aus der Unterhaltung entfernen?"
   view_and_add: "Teilnehmende anzeigen und hinzufügen"
 message_menu:
+  edit_reminder: "Erinnerung bearbeiten"
+  remind_me: "Erinnern"
+  remove_reminder: "Erinnerung entfernen"
   agents: "Agenten"
   copy_text: "Text kopieren"
   edit: "Bearbeiten"
@@ -2478,6 +2499,7 @@ message_menu:
   unpin: "Loslösen"
   unsave: "Speichern dieser Nachricht aufheben"
 message_row:
+  reminder_due: "Erinnerung: %{time}"
   edited: "Bearbeitet"
   forwarded: "Weitergeleitet"
   new: "Neu"
@@ -2520,6 +2542,11 @@ profile_card:
   unknown_person: "Unbekannte Person"
   video_call_with: "Videoanruf mit %{name} starten"
 quick_view:
+  complete: "Als erledigt markieren"
+  completed: "Erledigt"
+  go_to_conversation: "Zur Unterhaltung wechseln"
+  more: "Weitere Optionen"
+  reminder_due: "Fällig %{time}"
   unknown_author: "Unbekannt"
   unsave: "Speichern aufheben"
 reactions:

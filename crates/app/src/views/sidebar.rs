@@ -65,11 +65,19 @@ const SECTION_GAP: f32 = 4.;
 const QUICK_VIEWS_SECTION_ID: &str = "quick-views";
 const QUICK_ROW_HEIGHT: f32 = 32.;
 const QUICK_ICON_SIZE: f32 = 18.;
-const QUICK_VIEWS: [(QuickView, &str); 3] = [
+const QUICK_VIEWS: [(QuickView, &str); 4] = [
     (QuickView::Mentions, "alternate_email"),
     (QuickView::Drafts, "edit_note"),
     (QuickView::Saved, "bookmark"),
+    (QuickView::Reminders, "alarm"),
 ];
+
+/// Teams lists Reminders under Quick views only once a reminder exists.
+fn quick_views_shown(has_reminders: bool) -> impl Iterator<Item = (QuickView, &'static str)> {
+    QUICK_VIEWS
+        .into_iter()
+        .filter(move |(view, _)| *view != QuickView::Reminders || has_reminders)
+}
 
 fn quick_view_button_id(view: QuickView) -> SharedString {
     SharedString::from(format!("quick-view-{view:?}"))
@@ -482,6 +490,7 @@ impl SidebarView {
                     | AppEvent::LocalPreviews
                     | AppEvent::Messages(_)
                     | AppEvent::Saved
+                    | AppEvent::Reminders
                     | AppEvent::Pins(_)
                     | AppEvent::Refresh
             ) {
@@ -955,11 +964,12 @@ impl SidebarView {
     }
 
     fn quick_views_section(&self, cx: &mut Context<Self>) -> (Div, f32) {
-        let (collapsed, open_view) = {
+        let (collapsed, open_view, has_reminders) = {
             let state = self.state.read(cx);
             (
                 state.collapsed.contains(QUICK_VIEWS_SECTION_ID),
                 state.quick_view,
+                !state.reminders.is_empty(),
             )
         };
         let mut header = h_flex()
@@ -992,7 +1002,7 @@ impl SidebarView {
                     .child(tr("sidebar.quick_views")),
             );
         if collapsed {
-            for (view, glyph) in QUICK_VIEWS {
+            for (view, glyph) in quick_views_shown(has_reminders) {
                 header =
                     header.child(self.quick_view_shortcut(view, glyph, open_view == Some(view)));
             }
@@ -1005,7 +1015,7 @@ impl SidebarView {
         let mut section = v_flex().w_full().child(header);
         let mut height = SECTION_GAP + SECTION_HEIGHT;
         if !collapsed {
-            for (view, glyph) in QUICK_VIEWS {
+            for (view, glyph) in quick_views_shown(has_reminders) {
                 section =
                     section.child(self.quick_view_row(view, glyph, open_view == Some(view), cx));
                 height += QUICK_ROW_HEIGHT;
@@ -1046,6 +1056,10 @@ impl SidebarView {
         selected: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let due = match view {
+            QuickView::Reminders => self.state.read(cx).reminders.due_count(chrono::Utc::now()),
+            _ => 0,
+        };
         h_flex()
             .id(quick_view_button_id(view))
             .debug_selector(move || quick_view_selector(view))
@@ -1062,10 +1076,12 @@ impl SidebarView {
             .child(symbol(glyph, QUICK_ICON_SIZE, theme::text_soft()))
             .child(
                 div()
+                    .flex_1()
                     .text_size(px(13.))
                     .text_color(theme::text())
                     .child(view.title()),
             )
+            .when(due > 0, |row| row.child(count_badge(due as u32, false)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.state
                     .update(cx, |state, cx| state.open_quick_view(view, cx));
@@ -2619,7 +2635,12 @@ mod tests {
         unique.sort();
         unique.dedup();
         assert_eq!(unique.len(), QUICK_VIEWS.len());
-        for view in [QuickView::Mentions, QuickView::Drafts, QuickView::Saved] {
+        for view in [
+            QuickView::Mentions,
+            QuickView::Drafts,
+            QuickView::Saved,
+            QuickView::Reminders,
+        ] {
             assert!(ids.contains(&quick_view_button_id(view).to_string()));
             assert_eq!(quick_view_selector(view), format!("quick-view/{view:?}"));
         }

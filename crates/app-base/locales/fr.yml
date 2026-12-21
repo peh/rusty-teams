@@ -1377,6 +1377,8 @@ sidebar:
     meetings: Conversations de réunion
     muted: En sourdine
   quick_view:
+    reminders: "Rappels"
+    reminders_empty: "Vous n'avez aucun nouveau rappel."
     mentions: Mentions
     drafts: Brouillons
     saved: Enregistrés
@@ -1998,6 +2000,22 @@ base:
   taskbar:
     unread_chats: "Conversations non lues"
 state:
+  reminder:
+    now: "Maintenant"
+    later_today: "Plus tard aujourd'hui"
+    tomorrow: "Demain"
+    next_week: "La semaine prochaine"
+    toast_subtitle: "Rappel"
+    toast_hidden: "Vous avez un rappel pour un message"
+    custom: "Personnalisé"
+    custom_add: "Ajouter"
+    custom_date: "Date"
+    custom_subtitle: "Définissez la date et l'heure"
+    custom_time: "Heure"
+    custom_title: "Créer un rappel personnalisé"
+    filter_completed: "Terminés"
+    filter_due: "Échus"
+    filter_upcoming: "À venir"
   activity:
     filter:
       all: "Tout"
@@ -2465,6 +2483,9 @@ members:
   remove_title: "Retirer %{name} de la conversation ?"
   view_and_add: "Afficher et ajouter des participants"
 message_menu:
+  edit_reminder: "Modifier le rappel"
+  remind_me: "Me le rappeler"
+  remove_reminder: "Supprimer le rappel"
   agents: "Agents"
   copy_text: "Copier le texte"
   edit: "Modifier"
@@ -2478,6 +2499,7 @@ message_menu:
   unpin: "Désépingler"
   unsave: "Ne plus enregistrer ce message"
 message_row:
+  reminder_due: "Rappel : %{time}"
   edited: "Modifié"
   forwarded: "Transféré"
   new: "Nouveau"
@@ -2520,6 +2542,11 @@ profile_card:
   unknown_person: "Personne inconnue"
   video_call_with: "Démarrer un appel vidéo avec %{name}"
 quick_view:
+  complete: "Marquer comme terminé"
+  completed: "Terminé"
+  go_to_conversation: "Accéder à la conversation"
+  more: "Plus d'options"
+  reminder_due: "Échéance %{time}"
   unknown_author: "Inconnu"
   unsave: "Ne plus enregistrer"
 reactions:

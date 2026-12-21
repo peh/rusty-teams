@@ -1377,6 +1377,8 @@ sidebar:
     meetings: Toplantı sohbetleri
     muted: Sessize alınanlar
   quick_view:
+    reminders: "Anımsatıcılar"
+    reminders_empty: "Yeni anımsatıcınız yok."
     mentions: Bahsetmeler
     drafts: Taslaklar
     saved: Kaydedilenler
@@ -1998,6 +2000,22 @@ base:
   taskbar:
     unread_chats: Okunmamış sohbetler
 state:
+  reminder:
+    now: "Şimdi"
+    later_today: "Bugün daha sonra"
+    tomorrow: "Yarın"
+    next_week: "Gelecek hafta"
+    toast_subtitle: "Anımsatıcı"
+    toast_hidden: "Bir ileti için anımsatıcınız var"
+    custom: "Özel"
+    custom_add: "Ekle"
+    custom_date: "Tarih"
+    custom_subtitle: "Tarih ve saati ayarlayın"
+    custom_time: "Saat"
+    custom_title: "Özel anımsatıcı oluştur"
+    filter_completed: "Tamamlananlar"
+    filter_due: "Zamanı gelenler"
+    filter_upcoming: "Yaklaşanlar"
   activity:
     filter:
       all: Tümü
@@ -2465,6 +2483,9 @@ members:
   remove_title: "%{name} konuşmadan çıkarılsın mı?"
   view_and_add: Katılımcıları görüntüle ve ekle
 message_menu:
+  edit_reminder: "Anımsatıcıyı düzenle"
+  remind_me: "Bana hatırlat"
+  remove_reminder: "Anımsatıcıyı kaldır"
   agents: Agent'lar
   copy_text: Metni kopyala
   edit: Düzenle
@@ -2478,6 +2499,7 @@ message_menu:
   unpin: Sabitlemeyi kaldır
   unsave: Bu iletiyi kaydetmeyi kaldır
 message_row:
+  reminder_due: "Anımsatıcı: %{time}"
   edited: Düzenlendi
   forwarded: İletildi
   new: Yeni
@@ -2520,6 +2542,11 @@ profile_card:
   unknown_person: Bilinmeyen kişi
   video_call_with: "%{name} ile görüntülü arama başlat"
 quick_view:
+  complete: "Tamamlandı olarak işaretle"
+  completed: "Tamamlandı"
+  go_to_conversation: "Konuşmaya git"
+  more: "Diğer seçenekler"
+  reminder_due: "Zamanı geldi %{time}"
   unknown_author: Bilinmiyor
   unsave: Kaydetmeyi kaldır
 reactions:

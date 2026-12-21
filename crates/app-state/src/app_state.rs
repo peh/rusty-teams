@@ -37,6 +37,7 @@ pub enum QuickView {
     Mentions,
     Drafts,
     Saved,
+    Reminders,
 }
 
 impl QuickView {
@@ -45,6 +46,7 @@ impl QuickView {
             QuickView::Mentions => app_base::ui_locale::tr("sidebar.quick_view.mentions"),
             QuickView::Drafts => app_base::ui_locale::tr("sidebar.quick_view.drafts"),
             QuickView::Saved => app_base::ui_locale::tr("sidebar.quick_view.saved"),
+            QuickView::Reminders => app_base::ui_locale::tr("sidebar.quick_view.reminders"),
         }
     }
 
@@ -53,6 +55,7 @@ impl QuickView {
             QuickView::Mentions => app_base::ui_locale::tr("sidebar.quick_view.mentions_empty"),
             QuickView::Drafts => app_base::ui_locale::tr("sidebar.quick_view.drafts_empty"),
             QuickView::Saved => app_base::ui_locale::tr("sidebar.quick_view.saved_empty"),
+            QuickView::Reminders => app_base::ui_locale::tr("sidebar.quick_view.reminders_empty"),
         }
     }
 }
@@ -96,6 +99,10 @@ pub enum AppEvent {
     Scheduled,
     Pins(String),
     Saved,
+    /// A local message reminder was set, removed or came due.
+    Reminders,
+    /// A local message reminder came due: the notification center shows it.
+    ReminderDue(store::ReminderRecord),
     /// Download entries or their progress changed.
     Downloads,
     CallHistory,
@@ -247,6 +254,15 @@ pub struct AppState {
     pub scheduled: Vec<ScheduledDraft>,
     pub scheduled_polling: bool,
     pub saved: SavedSet,
+    pub reminders: crate::reminders::ReminderSet,
+    pub(crate) reminder_timer: Option<Task<()>>,
+    /// When this client last changed a reminder; a list read around then may be stale.
+    pub(crate) reminder_written_at: Option<std::time::Instant>,
+    /// When Teams' reminder list was last read (or the read failed).
+    pub(crate) reminders_listed_at: Option<std::time::Instant>,
+    /// Until then, cached reminders wait for Teams' list before they toast: one completed or
+    /// removed on another device while this app was closed must not pop up.
+    pub(crate) reminders_held_until: Option<std::time::Instant>,
     pub downloads: app_base::downloads::Downloads,
     /// Whether the saved history snapshot was read successfully and may be overwritten.
     pub(crate) downloads_history_loaded: bool,
@@ -458,6 +474,7 @@ impl AppState {
         let channel_post_order = crate::chat_settings_actions::stored_channel_post_order(&store);
         let calendar_prefs = crate::call::calendar_prefs::load_calendar_prefs(&store);
         let regional_prefs = crate::regional_format::load_regional_prefs(&store);
+        let reminders = crate::reminders::ReminderSet::load(&store);
         let mut state = AppState {
             account: Account::default(),
             database: None,
@@ -536,6 +553,11 @@ impl AppState {
             scheduled: Vec::new(),
             scheduled_polling: false,
             saved: SavedSet::default(),
+            reminders,
+            reminder_timer: None,
+            reminder_written_at: None,
+            reminders_listed_at: None,
+            reminders_held_until: None,
             downloads: Default::default(),
             downloads_history_loaded: false,
             download_requests: HashMap::new(),
@@ -1897,8 +1919,10 @@ impl AppState {
         self.cancel_prejoin(cx);
         self.new_chat = false;
         self.quick_view = Some(view);
-        if view == QuickView::Saved {
-            self.refresh_saved(cx);
+        match view {
+            QuickView::Saved => self.refresh_saved(cx),
+            QuickView::Reminders => self.refresh_reminders(cx),
+            _ => {}
         }
         cx.emit(AppEvent::Sidebar);
         cx.notify();
@@ -2265,9 +2289,14 @@ impl AppState {
                 let first = self.last_sync.is_none();
                 self.last_sync = Some(time);
                 if !first {
+                    // Teams' list also changes on other devices: read it again now and then.
+                    if self.reminders_list_outdated() {
+                        self.refresh_reminders(cx);
+                    }
                     return;
                 }
                 self.refresh_saved(cx);
+                self.refresh_reminders(cx);
                 cx.emit(AppEvent::Status);
             }
             BackendEvent::SwitchToPersonal => {

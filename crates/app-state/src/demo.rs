@@ -199,6 +199,13 @@ const RELEASE_POST: &str = "demo-release-post";
 const FRENCH_MESSAGE: &str = "m10-fr";
 const SPANISH_MESSAGE: &str = "m11-es";
 const SAVED_MESSAGES: [&str; 2] = ["m4", "m5c"];
+/// Demo messages with a "Remind me": one for tomorrow morning, one that came due an hour ago
+/// and one already completed, so the Reminders view shows each kind.
+const REMINDER_MESSAGES: [(&str, crate::reminders::ReminderStatus); 3] = [
+    ("m4", crate::reminders::ReminderStatus::Upcoming),
+    ("m2", crate::reminders::ReminderStatus::Due),
+    ("m1", crate::reminders::ReminderStatus::Completed),
+];
 const FORWARD_ITEMTYPE: &str = "http://schema.skype.com/Forward";
 const FAVORITES_ID: &str = "demo-folder-favorites";
 const CUSTOMERS_FOLDER: &str = "demo-folder-customers";
@@ -1443,7 +1450,11 @@ fn seed_message_actions(state: &mut AppState) {
             parent_id: None,
         }],
     );
-    let ids: Vec<String> = SAVED_MESSAGES.iter().map(|id| (*id).to_owned()).collect();
+    let ids: Vec<String> = SAVED_MESSAGES
+        .iter()
+        .chain(REMINDER_MESSAGES.iter().map(|(id, _)| id))
+        .map(|id| (*id).to_owned())
+        .collect();
     let records = state
         .store
         .messages_by_id(RELEASE_CHAT, &ids)
@@ -1466,6 +1477,35 @@ fn seed_message_actions(state: &mut AppState) {
         })
         .collect();
     state.saved.replace(saved);
+    let now = chrono::Local::now();
+    let reminders = REMINDER_MESSAGES
+        .iter()
+        .filter_map(|(id, status)| {
+            let record = records.get(*id)?;
+            let remind_at = match status {
+                crate::reminders::ReminderStatus::Upcoming => {
+                    crate::reminders::ReminderChoice::Tomorrow.at(now)
+                }
+                _ => (now - chrono::Duration::hours(1)).with_timezone(&Utc),
+            };
+            let completed =
+                (*status == crate::reminders::ReminderStatus::Completed).then_some(remind_at);
+            Some(store::ReminderRecord {
+                conversation_id: record.conversation_id.clone(),
+                message_id: record.message_id.clone(),
+                root_id: None,
+                author_id: record.sender_id.clone(),
+                author_name: record.sender_name.clone(),
+                preview: crate::rows::reply_excerpt(record),
+                remind_at,
+                created_at: at(0, 15, 25),
+                // Already shown: the demo does not raise a toast on start.
+                notified: *status != crate::reminders::ReminderStatus::Upcoming,
+                completed_at: completed,
+            })
+        })
+        .collect();
+    state.reminders.replace(reminders);
 }
 
 pub fn forwarded_message(

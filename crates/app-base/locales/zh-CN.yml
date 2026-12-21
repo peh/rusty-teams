@@ -1377,6 +1377,8 @@ sidebar:
     meetings: 会议聊天
     muted: 已静音
   quick_view:
+    reminders: "提醒"
+    reminders_empty: "你没有新的提醒。"
     mentions: 提及
     drafts: 草稿
     saved: 已保存
@@ -1998,6 +2000,22 @@ base:
   taskbar:
     unread_chats: "未读聊天"
 state:
+  reminder:
+    now: "现在"
+    later_today: "今天稍后"
+    tomorrow: "明天"
+    next_week: "下周"
+    toast_subtitle: "提醒"
+    toast_hidden: "你有一条消息提醒"
+    custom: "自定义"
+    custom_add: "添加"
+    custom_date: "日期"
+    custom_subtitle: "设置自定义日期和时间"
+    custom_time: "时间"
+    custom_title: "创建自定义提醒"
+    filter_completed: "已完成"
+    filter_due: "到期"
+    filter_upcoming: "即将到来"
   activity:
     filter:
       all: "全部"
@@ -2465,6 +2483,9 @@ members:
   remove_title: "要将 %{name} 从对话中移除吗？"
   view_and_add: "查看和添加参与者"
 message_menu:
+  edit_reminder: "编辑提醒"
+  remind_me: "提醒我"
+  remove_reminder: "删除提醒"
   agents: "智能体"
   copy_text: "复制文本"
   edit: "编辑"
@@ -2478,6 +2499,7 @@ message_menu:
   unpin: "取消固定"
   unsave: "取消保存此消息"
 message_row:
+  reminder_due: "提醒: %{time}"
   edited: "已编辑"
   forwarded: "已转发"
   new: "新消息"
@@ -2520,6 +2542,11 @@ profile_card:
   unknown_person: "未知人员"
   video_call_with: "向 %{name} 发起视频通话"
 quick_view:
+  complete: "标记为已完成"
+  completed: "已完成"
+  go_to_conversation: "转到对话"
+  more: "更多选项"
+  reminder_due: "到期 %{time}"
   unknown_author: "未知"
   unsave: "取消保存"
 reactions:

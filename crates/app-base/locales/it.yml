@@ -1377,6 +1377,8 @@ sidebar:
     meetings: Chat delle riunioni
     muted: Disattivate
   quick_view:
+    reminders: "Promemoria"
+    reminders_empty: "Non hai nuovi promemoria."
     mentions: Menzioni
     drafts: Bozze
     saved: Salvati
@@ -1998,6 +2000,22 @@ base:
   taskbar:
     unread_chats: Chat non lette
 state:
+  reminder:
+    now: "Ora"
+    later_today: "Più tardi oggi"
+    tomorrow: "Domani"
+    next_week: "Settimana prossima"
+    toast_subtitle: "Promemoria"
+    toast_hidden: "Hai un promemoria per un messaggio"
+    custom: "Personalizzato"
+    custom_add: "Aggiungi"
+    custom_date: "Data"
+    custom_subtitle: "Imposta data e ora"
+    custom_time: "Ora"
+    custom_title: "Crea un promemoria personalizzato"
+    filter_completed: "Completati"
+    filter_due: "Scaduti"
+    filter_upcoming: "Imminenti"
   activity:
     filter:
       all: Tutto
@@ -2465,6 +2483,9 @@ members:
   remove_title: "Rimuovere %{name} dalla conversazione?"
   view_and_add: Visualizza e aggiungi partecipanti
 message_menu:
+  edit_reminder: "Modifica promemoria"
+  remind_me: "Ricordamelo"
+  remove_reminder: "Rimuovi promemoria"
   agents: Agenti
   copy_text: Copia testo
   edit: Modifica
@@ -2478,6 +2499,7 @@ message_menu:
   unpin: Non fissare più
   unsave: Rimuovi dai salvati
 message_row:
+  reminder_due: "Promemoria: %{time}"
   edited: Modificato
   forwarded: Inoltrato
   new: Nuovo
@@ -2520,6 +2542,11 @@ profile_card:
   unknown_person: Persona sconosciuta
   video_call_with: "Avvia una videochiamata con %{name}"
 quick_view:
+  complete: "Segna come completato"
+  completed: "Completato"
+  go_to_conversation: "Vai alla conversazione"
+  more: "Altre opzioni"
+  reminder_due: "Scaduto %{time}"
   unknown_author: Sconosciuto
   unsave: Rimuovi dai salvati
 reactions:
